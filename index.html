@@ -3053,16 +3053,14 @@
   // Tres banners (decisión de Ivan, 5 oct 2026). "vid" = el slide lleva video encima de
   // la foto (celular.mp4/.webm); el resto es solo imagen.
   var HERO_ESC=[
-    {img:"cortes-ribeye-w", alt:"Rib eye: el rey del marmoleo, jugoso en cada bocado. L195 la libra. Pedí hoy", href:"#cat-res"},
-    {img:"celular-w",  alt:"Pedí desde tu celular: te lo llevamos en Tegucigalpa, o retiralo en el local. Pedí hoy en carniceriaeltorito.com", href:"#catalogo", vid:1},
-    {img:"cortes-tomahawk-w", alt:"Tomahawk: hueso largo y marmoleo, un corte de gran presencia. L225 la libra. Pedí hoy", href:"#cat-res"},
-    {img:"cortes-tbone-w", alt:"T-bone: lomo y filete en un solo corte, con hueso. L225 la libra. Pedí hoy", href:"#cat-res"}
+    {img:"nov-chorizo-w",   alt:"Todo comienza con un buen chorizo: Parrillero, Barbacoa, Cervecero y Ahumado de Torito Embutidos", href:"#cat-embutidos"},
+    {img:"nov-parrilla-w",  alt:"Modo parrilla: activado. Conseguí todo para tu asado en El Torito", href:"#catalogo"},
+    {img:"nov-paquetes-w",  alt:"El Torito Week: aprovechá nuestros paquetes de noviembre", href:"#catalogo"}
   ];
   var HERO_CEL=[
-    {img:"cortes-ribeye-m", alt:"Rib eye: el rey del marmoleo, jugoso en cada bocado. L195 la libra. Pedí hoy", href:"#cat-res"},
-    {img:"celular-m",  alt:"Pedí desde tu celular: te lo llevamos en Tegucigalpa, o retiralo en el local. Pedí hoy en carniceriaeltorito.com", href:"#catalogo", vid:1},
-    {img:"cortes-tomahawk-m", alt:"Tomahawk: hueso largo y marmoleo, un corte de gran presencia. L225 la libra. Pedí hoy", href:"#cat-res"},
-    {img:"cortes-tbone-m", alt:"T-bone: lomo y filete en un solo corte, con hueso. L225 la libra. Pedí hoy", href:"#cat-res"}
+    {img:"nov-chorizo-m",   alt:"Todo comienza con un buen chorizo: Parrillero, Barbacoa, Cervecero y Ahumado de Torito Embutidos", href:"#cat-embutidos"},
+    {img:"nov-parrilla-m",  alt:"Modo parrilla: activado. Conseguí todo para tu asado en El Torito", href:"#catalogo"},
+    {img:"nov-paquetes-m",  alt:"El Torito Week: aprovechá nuestros paquetes de noviembre", href:"#catalogo"}
   ];
   var HERO=HERO_ESC;
   // Ahora las dos pantallas llevan carrusel; lo que cambia es el juego de banners. Se
@@ -3248,8 +3246,8 @@
       var f=new Image();
       f.onload=res; f.onerror=res;
       f.src = matchMedia('(min-width:768px)').matches
-        ? 'img/banners/cortes-ribeye-w.webp'
-        : 'img/banners/cortes-ribeye-m.webp';
+        ? 'img/banners/nov-chorizo-w.webp'
+        : 'img/banners/nov-chorizo-m.webp';
     });
   }
 
