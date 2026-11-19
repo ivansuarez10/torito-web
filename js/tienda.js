@@ -666,6 +666,11 @@
       // Enlace directo a una categoría (#cat-res): se pinta y se salta.
       var h = location.hash && document.getElementById(location.hash.slice(1));
       if (h && h.classList.contains("sec")) { paintUpTo(h); h.scrollIntoView(); }
+      // Enlace directo a un producto (?p=res-rib-eye): abre su hoja. Si el id no existe, la tienda queda normal.
+      try {
+        var pid = new URLSearchParams(location.search).get("p");
+        if (pid && cat.byId[pid]) setTimeout(function () { openProduct(pid); }, 350);
+      } catch (e) {}
       try { document.dispatchEvent(new CustomEvent("torito:listo")); } catch (e) {}
     }).catch(fallo);
   }
