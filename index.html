@@ -2977,12 +2977,11 @@
     function ok(){
       if(alOk)alOk();
       pon('<div class="conf-ok"><svg viewBox="0 0 56 56"><circle class="ok-circ" cx="28" cy="28" r="24" fill="none" stroke="var(--red)" stroke-width="2.4"/><path class="ok-check" d="M18 29.5 25 36.5 39 21" fill="none" stroke="var(--red)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>'+
-        '<div class="conf-t">¡Gracias por confiar en El Torito!</div>'+
-        '<div class="conf-s">Tu pedido ya nos llegó. Abrí WhatsApp para que te confirmemos disponibilidad y el total.</div>'+
+        '<div class="conf-t">Último paso: confirmá por WhatsApp</div>'+
+        '<div class="conf-s">Tu pedido quedó registrado. Tocá el botón y enviá el mensaje para que te confirmemos disponibilidad y el total.</div>'+
         '<div class="conf-folio">Pedido <b>'+pesc(fol)+'</b></div>'+
         '<div class="conf-acts"><button class="pay-wa" id="confWa">'+WAI+'Abrir WhatsApp</button></div>'+
-        '<div class="conf-hint">Se abre en la app de WhatsApp con tu pedido escrito.</div>'+
-        '<button class="conf-back" id="confBack">Volver a la tienda</button>'+guardarAviso(),function(){
+        '<button class="conf-back" id="confBack">Ahora no, volver a la tienda</button>'+guardarAviso(),function(){
       var w=document.getElementById("confWa");
       if(w) w.onclick=function(){ window.location.href=waUrl; };
       var b=document.getElementById("confBack");
