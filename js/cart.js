@@ -23,14 +23,23 @@
     libra: { step: 0.5, min: 0.5, def: 1, uno: "libra", varios: "libras", corto: "lb" },
     paquete: { step: 1, min: 1, def: 1, uno: "paquete", varios: "paquetes", corto: "paq" },
     // Pieza entera (la pierna de cerdo): se pide de a una y el precio es aproximado por rango de peso.
-    pieza: { step: 1, min: 1, def: 1, uno: "pierna", varios: "piernas", corto: "pza" }
+    pieza: { step: 1, min: 1, def: 1, uno: "pieza", varios: "piezas", corto: "pza" },
+    // Libra sin medias (papas, manteca…): el producto lleva entera:true.
+    libraEntera: { step: 1, min: 1, def: 1, uno: "libra", varios: "libras", corto: "lb" }
   };
 
   var cat = null;          // catálogo normalizado (ToritoCatalogo.desde)
   var items = [];          // [{id, cut, qty}]
   var bus = document.createElement("span"); // EventTarget compatible con Android viejos
 
-  function unit(p) { return UNIT[p.unit] || UNIT.paquete; }
+  // p.pz = ["lengua","lenguas"]: cómo se nombra la pieza entera en pantalla.
+  function unit(p) {
+    if (p.unit === "libra" && p.entera) return UNIT.libraEntera;
+    if (p.unit === "pieza" && p.pz && p.pz.length) {
+      var u = UNIT.pieza; return { step: u.step, min: u.min, def: u.def, uno: p.pz[0], varios: p.pz[1] || p.pz[0], corto: u.corto };
+    }
+    return UNIT[p.unit] || UNIT.paquete;
+  }
   function stock() { return (cat && cat.meta && cat.meta.stock) || {}; }
   function maxNormal(p) {
     if (p.max != null && p.max !== "") return Number(p.max);

@@ -51,11 +51,13 @@
 
   // ---------- Formatos (04 §3.6) ----------
   function isQuote(p) { return !!p.quote || p.price == null; }
-  function unitWord(p) { return p.unit === "paquete" ? "paquete" : p.unit === "pieza" ? "pierna" : "libra"; }
+  function pzw(p, q) { var w = (p.pz && p.pz.length) ? p.pz : ["pieza", "piezas"]; return q === 1 ? w[0] : (w[1] || w[0]); }
+  function unitWord(p) { return p.unit === "paquete" ? "paquete" : p.unit === "pieza" ? pzw(p, 1) : "libra"; }
   function aprox(p) { return !!p.validate || p.unit === "pieza"; } // pieza entera = precio aproximado
   function qtyText(p, q) {
     if (p.unit === "paquete") return q + (q === 1 ? " paquete" : " paquetes");
-    if (p.unit === "pieza") return q + (q === 1 ? " pierna" : " piernas");
+    if (p.unit === "pieza") return q + " " + pzw(p, q);
+    if (p.entera) return q + (q === 1 ? " libra" : " libras");
     var w = Math.floor(q), h = q % 1 ? "½" : "";
     return (w ? w : "") + h + (q <= 1 ? " libra" : " libras");
   }
@@ -105,7 +107,7 @@
     if (p.soldout) return '<span class="chip out">Agotado</span>';
     if (isQuote(p)) return '<span class="chip">A cotizar</span>';
     if (aprox(p)) return '<span class="chip">Se confirma el peso</span>';
-    if (hasCuts(p)) return '<span class="chip">' + (p.unit === "pieza" ? "Elegí el peso" : "Elegí el corte") + '</span>';
+    if (hasCuts(p)) return '<span class="chip">' + (p.unit === "pieza" ? "Elegí una opción" : "Elegí el corte") + '</span>';
     if (p.unit === "paquete") return '<span class="chip">Paquete</span>';
     return "";
   }
@@ -442,10 +444,10 @@
   }
   function productHTML() {
     var p = ps.p, r = K.rules(p.id), qty = ps.qty, l = currentLine();
-    var cuts = hasCuts(p) ? '<div class="blk' + (ps.error ? " err" : "") + '" id="blkCut"><h4 id="hCut">' + (p.unit === "pieza" ? "¿De cuánto la querés?" : "¿Cómo lo cortamos?") + '</h4><div class="cuts" role="group" aria-labelledby="hCut">' +
+    var cuts = hasCuts(p) ? '<div class="blk' + (ps.error ? " err" : "") + '" id="blkCut"><h4 id="hCut">' + esc(p.cutsLabel || "¿Cómo lo cortamos?") + '</h4><div class="cuts" role="group" aria-labelledby="hCut">' +
       p.cuts.map(function (c) { return '<button type="button" class="cut" data-act="cut" data-cut="' + esc(c) + '" aria-pressed="' + (ps.cut === c) + '">' + esc(c) + '</button>'; }).join("") + '</div>' +
-      (ps.error ? '<p class="errmsg" id="errCut" role="alert">' + ico("alert", "s") + (p.unit === "pieza" ? "Elegí cuánto la querés." : "Elegí cómo lo querés cortado.") + '</p>' : "") + '</div>' : "";
-    var quick = p.unit === "libra" ? '<div class="quick">' + [0.5, 1, 2, 3].map(function (q) {
+      (ps.error ? '<p class="errmsg" id="errCut" role="alert">' + ico("alert", "s") + (p.cutsLabel ? "Elegí una opción." : "Elegí cómo lo querés cortado.") + '</p>' : "") + '</div>' : "";
+    var quick = p.unit === "libra" ? '<div class="quick">' + (p.entera ? [1, 2, 3, 5] : [0.5, 1, 2, 3]).map(function (q) {
       return '<button type="button" data-act="quick" data-q="' + q + '" aria-pressed="' + (q === qty) + '">' + qtyText(p, q) + '</button>'; }).join("") + '</div>' : "";
     var line = isQuote(p) ? ["chat", "El precio cambia según la pieza. Te lo confirmamos por WhatsApp antes de que pagués."]
       : p.unit === "paquete" ? ["pkg", "Se vende por paquete cerrado."]
