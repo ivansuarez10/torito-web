@@ -21,7 +21,9 @@
   var KEY = "torito_cart_v3";
   var UNIT = {
     libra: { step: 0.5, min: 0.5, def: 1, uno: "libra", varios: "libras", corto: "lb" },
-    paquete: { step: 1, min: 1, def: 1, uno: "paquete", varios: "paquetes", corto: "paq" }
+    paquete: { step: 1, min: 1, def: 1, uno: "paquete", varios: "paquetes", corto: "paq" },
+    // Pieza entera (la pierna de cerdo): se pide de a una y el precio es aproximado por rango de peso.
+    pieza: { step: 1, min: 1, def: 1, uno: "pierna", varios: "piernas", corto: "pza" }
   };
 
   var cat = null;          // catálogo normalizado (ToritoCatalogo.desde)
@@ -33,7 +35,7 @@
   function maxNormal(p) {
     if (p.max != null && p.max !== "") return Number(p.max);
     var s = stock();
-    return p.unit === "paquete" ? (s.max_paquete || 12) : (s.max_libra || 20);
+    return (p.unit === "paquete" || p.unit === "pieza") ? (s.max_paquete || 12) : (s.max_libra || 20);
   }
   function hardCap(p) { return Math.max(stock().hard_cap || 80, maxNormal(p)); }
   function hasCuts(p) { return !!(p.cuts && p.cuts.length); }
@@ -115,7 +117,7 @@
       price: cotizar ? null : p.price,
       total: cotizar ? null : p.price * it.qty,
       quote: cotizar,
-      validate: !!p.validate,
+      validate: !!p.validate || p.unit === "pieza",
       soldout: !!p.soldout,
       needCut: hasCuts(p) && !it.cut,
       big: it.qty > maxNormal(p) + 1e-9,

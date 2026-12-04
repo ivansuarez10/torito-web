@@ -1819,7 +1819,7 @@
               :("hace "+Math.round(dias/30)+(dias<60?" mes":" meses"))));
             var tot=its.reduce(function(a,i){ return a+(Number(i.total)||0); },0)+(Number(ult.shipping)||0);
             var resumen=its.map(function(i){
-              return (i.qty||"")+" "+(i.unit==="paquete"?"paq":"lb")+" "+(i.name||""); }).join(" · ");
+              return (i.qty||"")+" "+(i.unit==="paquete"?"paq":i.unit==="pieza"?"pza":"lb")+" "+(i.name||""); }).join(" · ");
             var fotos=its.map(function(i){
               return PROD.find(function(x){ return x.name.toLowerCase()===String(i.name||"").toLowerCase(); }); })
               .filter(Boolean).slice(0,4);
@@ -2136,7 +2136,7 @@
           var h="";
           rows.forEach(function(o){
             var est=ESTADOS[o.status]||[o.archived?"Entregado":"Recibido",false];
-            var items=(o.items||[]).map(function(i){ return (i.qty||"")+" "+(i.unit==="paquete"?"paq":"lb")+" "+(i.name||""); }).join(" · ");
+            var items=(o.items||[]).map(function(i){ return (i.qty||"")+" "+(i.unit==="paquete"?"paq":i.unit==="pieza"?"pza":"lb")+" "+(i.name||""); }).join(" · ");
             var tot=(o.items||[]).reduce(function(a,i){ return a+(Number(i.total)||0); },0)+(Number(o.shipping)||0);
             var vivo=est[1]&&!o.archived&&o.status!=="cancelada";
             var cancelado=(o.status==="cancelada");
@@ -2178,8 +2178,8 @@
   }
 
   function money(n){return "L "+(Math.round(n)).toLocaleString("es-HN")}
-  var UNIT={libra:{step:.5,min:.5,def:1,each:"/ libra"},paquete:{step:1,min:1,def:1,each:"/ paquete"}};
-  function unitWord(t,q){var w={libra:["libra","libras"],paquete:["paquete","paquetes"],pieza:["pieza","piezas"]}[t]||["",""];return q===1?w[0]:w[1]}
+  var UNIT={libra:{step:.5,min:.5,def:1,each:"/ libra"},paquete:{step:1,min:1,def:1,each:"/ paquete"},pieza:{step:1,min:1,def:1,each:"/ pierna"}};
+  function unitWord(t,q){var w={libra:["libra","libras"],paquete:["paquete","paquetes"],pieza:["pierna","piernas"]}[t]||["",""];return q===1?w[0]:w[1]}
   function imgpath(p){return "img/products/"+(p.img||"")+".webp"}
   function unitQty(p,q){return q+" "+unitWord(p.unit,q)}
 
@@ -2237,8 +2237,8 @@
     });
   }
   function cartTotal(){return cartLines().reduce(function(s,l){return s+l.total},0)}
-  function hasEst(){return cartLines().some(function(l){return l.p.validate})}
-  function hasWhats(){return cartLines().some(function(l){return l.p.validate||l.p.quote||l.big})}
+  function hasEst(){return cartLines().some(function(l){return l.p.validate||l.p.unit==="pieza"})}
+  function hasWhats(){return cartLines().some(function(l){return l.p.validate||l.p.unit==="pieza"||l.p.quote||l.big})}
   // Se acabó mientras el cliente lo tenía en el carrito (lo agotó el carnicero en Comandas).
   function soldLines(){return cartLines().filter(function(l){return l.p.soldout})}
   // Líneas que todavía no tienen corte (carrito viejo o pedido repetido): se eligen en "Tu pedido".
@@ -2842,7 +2842,7 @@
     var convenir=isDomi&&!ship.located&&ship.convenir;  // eligió a propósito coordinar sin ubicación
     var canWa=!outZone && !needLoc;
     var itemsHtml=lines.map(function(l){
-      return '<div class="co-line"><span class="nm">'+pesc(nombreVisible(l.p))+(l.cut?' <small>'+pesc(l.cut)+'</small>':'')+' <small>'+unitQty(l.p,l.qty)+(l.p.validate?' · se pesa':'')+(l.big?' · a confirmar':'')+'</small></span><span class="vl">'+(l.p.quote?"a cotizar":money(l.total))+'</span></div>';
+      return '<div class="co-line"><span class="nm">'+pesc(nombreVisible(l.p))+(l.cut?' <small>'+pesc(l.cut)+'</small>':'')+' <small>'+unitQty(l.p,l.qty)+((l.p.validate||l.p.unit==="pieza")?' · se pesa':'')+(l.big?' · a confirmar':'')+'</small></span><span class="vl">'+(l.p.quote?"a cotizar":money(l.total))+'</span></div>';
     }).join("");
     side.innerHTML=
       '<div class="card-sum"><h4>Tu pedido</h4>'+itemsHtml+
@@ -2922,7 +2922,7 @@
     // ---- Mensaje de WhatsApp: SOLO la lista de productos. Datos/envío/totales/ubicación/folio van a Comandas (submit-order), NO al cliente. El total con cuenta de pago se le envía después desde Comandas (espera de pago). ----
     var s="Hola El Torito, me gustaría hacer este pedido. Confírmenme disponibilidad y el total, porfa:\n\n";
     lines.forEach(function(l){
-      var nota=l.p.quote?" (a cotizar)":(l.p.validate?" (pendiente confirmar peso y disponibilidad)":"");
+      var nota=l.p.quote?" (a cotizar)":((l.p.validate||l.p.unit==="pieza")?" (pendiente confirmar peso y disponibilidad)":"");
       s+="• "+unitQty(l.p,l.qty)+" de "+nombreVisible(l.p)+(l.cut?" ("+l.cut+")":"")+nota+"\n";   // nombre para la clienta: SOLO en el texto
     });
     // A domicilio sin ubicación: que adjunte su ubicación de WhatsApp, así la carnicería le pone precio al envío sin llamar.

@@ -51,9 +51,11 @@
 
   // ---------- Formatos (04 §3.6) ----------
   function isQuote(p) { return !!p.quote || p.price == null; }
-  function unitWord(p) { return p.unit === "paquete" ? "paquete" : "libra"; }
+  function unitWord(p) { return p.unit === "paquete" ? "paquete" : p.unit === "pieza" ? "pierna" : "libra"; }
+  function aprox(p) { return !!p.validate || p.unit === "pieza"; } // pieza entera = precio aproximado
   function qtyText(p, q) {
     if (p.unit === "paquete") return q + (q === 1 ? " paquete" : " paquetes");
+    if (p.unit === "pieza") return q + (q === 1 ? " pierna" : " piernas");
     var w = Math.floor(q), h = q % 1 ? "½" : "";
     return (w ? w : "") + h + (q <= 1 ? " libra" : " libras");
   }
@@ -102,14 +104,14 @@
   function chip(p) {
     if (p.soldout) return '<span class="chip out">Agotado</span>';
     if (isQuote(p)) return '<span class="chip">A cotizar</span>';
-    if (p.validate) return '<span class="chip">Se confirma el peso</span>';
+    if (aprox(p)) return '<span class="chip">Se confirma el peso</span>';
     if (hasCuts(p)) return '<span class="chip">Elegí el corte</span>';
     if (p.unit === "paquete") return '<span class="chip">Paquete</span>';
     return "";
   }
   function priceBlock(p) {
     if (isQuote(p)) return '<p class="price q"><b>Precio al confirmar</b></p>';
-    return '<p class="price">' + (p.validate ? '<span class="ax">aprox.</span>' : "") + '<b class="num">' + money(p.price) + '</b><span>/ ' + unitWord(p) + '</span></p>';
+    return '<p class="price">' + (aprox(p) ? '<span class="ax">aprox.</span>' : "") + '<b class="num">' + money(p.price) + '</b><span>/ ' + unitWord(p) + '</span></p>';
   }
   function footState(p) { return p.soldout ? "soldout" : (!hasCuts(p) && K.get(p.id) ? "stepper" : "add"); }
   function footBlock(p) {
@@ -445,6 +447,7 @@
       return '<button type="button" data-act="quick" data-q="' + q + '" aria-pressed="' + (q === qty) + '">' + qtyText(p, q) + '</button>'; }).join("") + '</div>' : "";
     var line = isQuote(p) ? ["chat", "El precio cambia según la pieza. Te lo confirmamos por WhatsApp antes de que pagués."]
       : p.unit === "paquete" ? ["pkg", "Se vende por paquete cerrado."]
+      : p.unit === "pieza" ? ["scale", "Se vende entera. El precio es aproximado según el rango de peso: te confirmamos el peso exacto y el total por WhatsApp antes de que pagués."]
       : p.validate ? ["scale", "Se pesa al prepararlo. El precio es aproximado: te confirmamos el total por WhatsApp antes de que pagués."]
       : SE_CORTA[p.cat] ? ["scale", "Lo cortamos al peso que pedís. El precio es exacto."]
       : ["scale", "Te pesamos la cantidad que pedís. El precio es exacto."];
@@ -453,10 +456,10 @@
     else if (qty > r.maxNormal) warn = '<p class="note warn">' + ico("alert") + '<span>Más de ' + r.maxNormal + ' ' + unitWord(p) + 's va sujeto a disponibilidad. Te confirmamos por WhatsApp si lo tenemos.</span></p>';
     var total = isQuote(p) ? "" : money(p.price * qty);
     var verb = l ? "Actualizar" : "Agregar";
-    var btn = isQuote(p) ? (l ? "Actualizar" : "Agregar al pedido") : verb + " · " + (p.validate ? "aprox. " : "") + '<span class="num">' + total + '</span>';
+    var btn = isQuote(p) ? (l ? "Actualizar" : "Agregar al pedido") : verb + " · " + (aprox(p) ? "aprox. " : "") + '<span class="num">' + total + '</span>';
     return '<div class="grab"></div><div class="over"><button type="button" class="close" data-act="close" aria-label="Cerrar">' + ico("x") + '</button></div>' + photo(p, true) +
       '<h3 id="sheetTitleP" class="display" tabindex="-1">' + esc(p.name) + '</h3>' +
-      '<p class="unitp">' + (isQuote(p) ? "<b>Precio al confirmar</b>" : (p.validate ? "aprox. " : "") + '<b class="num">' + money(p.price) + '</b> / ' + unitWord(p)) + '</p>' +
+      '<p class="unitp">' + (isQuote(p) ? "<b>Precio al confirmar</b>" : (aprox(p) ? "aprox. " : "") + '<b class="num">' + money(p.price) + '</b> / ' + unitWord(p)) + '</p>' +
       (p.desc ? '<p class="desc">' + esc(p.desc) + '</p>' : "") +
       (p.soldout ? '<p class="soldout">Agotado por hoy</p>' : cuts +
       '<div class="blk"><h4 id="hQty">¿Cuánto querés?</h4>' + quick +
