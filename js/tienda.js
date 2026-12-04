@@ -105,7 +105,7 @@
     if (p.soldout) return '<span class="chip out">Agotado</span>';
     if (isQuote(p)) return '<span class="chip">A cotizar</span>';
     if (aprox(p)) return '<span class="chip">Se confirma el peso</span>';
-    if (hasCuts(p)) return '<span class="chip">Elegí el corte</span>';
+    if (hasCuts(p)) return '<span class="chip">' + (p.unit === "pieza" ? "Elegí el peso" : "Elegí el corte") + '</span>';
     if (p.unit === "paquete") return '<span class="chip">Paquete</span>';
     return "";
   }
@@ -440,9 +440,9 @@
   }
   function productHTML() {
     var p = ps.p, r = K.rules(p.id), qty = ps.qty, l = currentLine();
-    var cuts = hasCuts(p) ? '<div class="blk' + (ps.error ? " err" : "") + '" id="blkCut"><h4 id="hCut">¿Cómo lo cortamos?</h4><div class="cuts" role="group" aria-labelledby="hCut">' +
+    var cuts = hasCuts(p) ? '<div class="blk' + (ps.error ? " err" : "") + '" id="blkCut"><h4 id="hCut">' + (p.unit === "pieza" ? "¿De cuánto la querés?" : "¿Cómo lo cortamos?") + '</h4><div class="cuts" role="group" aria-labelledby="hCut">' +
       p.cuts.map(function (c) { return '<button type="button" class="cut" data-act="cut" data-cut="' + esc(c) + '" aria-pressed="' + (ps.cut === c) + '">' + esc(c) + '</button>'; }).join("") + '</div>' +
-      (ps.error ? '<p class="errmsg" id="errCut" role="alert">' + ico("alert", "s") + 'Elegí cómo lo querés cortado.</p>' : "") + '</div>' : "";
+      (ps.error ? '<p class="errmsg" id="errCut" role="alert">' + ico("alert", "s") + (p.unit === "pieza" ? "Elegí cuánto la querés." : "Elegí cómo lo querés cortado.") + '</p>' : "") + '</div>' : "";
     var quick = p.unit === "libra" ? '<div class="quick">' + [0.5, 1, 2, 3].map(function (q) {
       return '<button type="button" data-act="quick" data-q="' + q + '" aria-pressed="' + (q === qty) + '">' + qtyText(p, q) + '</button>'; }).join("") + '</div>' : "";
     var line = isQuote(p) ? ["chat", "El precio cambia según la pieza. Te lo confirmamos por WhatsApp antes de que pagués."]
@@ -456,16 +456,16 @@
     else if (qty > r.maxNormal) warn = '<p class="note warn">' + ico("alert") + '<span>Más de ' + r.maxNormal + ' ' + unitWord(p) + 's va sujeto a disponibilidad. Te confirmamos por WhatsApp si lo tenemos.</span></p>';
     var total = isQuote(p) ? "" : money(p.price * qty);
     var verb = l ? "Actualizar" : "Agregar";
-    var btn = isQuote(p) ? (l ? "Actualizar" : "Agregar al pedido") : verb + " · " + (aprox(p) ? "aprox. " : "") + '<span class="num">' + total + '</span>';
+    var btn = isQuote(p) ? (l ? "Actualizar" : (p.unit === "pieza" ? "Agregar" : "Agregar al pedido")) : verb + " · " + (aprox(p) ? "aprox. " : "") + '<span class="num">' + total + '</span>';
     return '<div class="grab"></div><div class="over"><button type="button" class="close" data-act="close" aria-label="Cerrar">' + ico("x") + '</button></div>' + photo(p, true) +
       '<h3 id="sheetTitleP" class="display" tabindex="-1">' + esc(p.name) + '</h3>' +
       '<p class="unitp">' + (isQuote(p) ? "<b>Precio al confirmar</b>" : (aprox(p) ? "aprox. " : "") + '<b class="num">' + money(p.price) + '</b> / ' + unitWord(p)) + '</p>' +
       (p.desc ? '<p class="desc">' + esc(p.desc) + '</p>' : "") +
       (p.soldout ? '<p class="soldout">Agotado por hoy</p>' : cuts +
-      '<div class="blk"><h4 id="hQty">¿Cuánto querés?</h4>' + quick +
+      (p.unit === "pieza" ? "" : '<div class="blk"><h4 id="hQty">¿Cuánto querés?</h4>' + quick +
       '<div class="qty" role="group" aria-labelledby="hQty"><button type="button" data-act="sdec" aria-label="Menos"' + (qty <= r.min ? " disabled" : "") + '>' + ico("minus") + '</button>' +
       '<output class="num" aria-live="polite">' + qtyText(p, qty) + '</output>' +
-      '<button type="button" data-act="sinc" aria-label="Más"' + (qty >= r.hardCap ? " disabled" : "") + '>' + ico("plus") + '</button></div></div>' +
+      '<button type="button" data-act="sinc" aria-label="Más"' + (qty >= r.hardCap ? " disabled" : "") + '>' + ico("plus") + '</button></div></div>') +
       warn +
       '<p class="note">' + ico(line[0]) + '<span>' + line[1] + '</span></p>' +
       '<button type="button" class="cta" data-act="sadd">' + btn + '</button>' +
