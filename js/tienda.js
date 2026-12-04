@@ -267,6 +267,8 @@
 
   // ---------- Barra "Ver mi pedido" y el carrito de la cabecera (04 §3.7) ----------
   function approx() { var f = K.flags(); return f.validate || f.quote; }
+  // Carrito con solo productos "A cotizar" (p. ej. la pierna entera): "Precio al confirmar", nunca "aprox. L 0".
+  function totHTML(t, ax) { return (!t && K.flags().quote) ? "A cotizar" : (ax ? "<small>aprox.</small>" : "") + money(t); }
   function checkoutAbierto() { var s = document.getElementById("sheet"); return !!(s && s.classList.contains("open")); }
   var lastCount = 0, barArmada = false;
   function renderBar() {
@@ -283,8 +285,8 @@
     }
     if (!n || !listo) return;
     var t = K.subtotal(), ax = approx();
-    bar.setAttribute("aria-label", "Ver mi pedido: " + plural(n, "producto", "productos") + ", " + (ax ? "aprox. " : "") + money(t));
-    bar.innerHTML = '<span class="count num" data-motion="orderbar-count" aria-hidden="true">' + n + '</span><span class="t" aria-hidden="true">Ver mi pedido</span><span class="v num" aria-hidden="true">' + (ax ? "<small>aprox.</small>" : "") + money(t) + '</span>' + ico("right", "s");
+    bar.setAttribute("aria-label", "Ver mi pedido: " + plural(n, "producto", "productos") + ", " + ((!t && K.flags().quote) ? "a cotizar" : (ax ? "aprox. " : "") + money(t)));
+    bar.innerHTML = '<span class="count num" data-motion="orderbar-count" aria-hidden="true">' + n + '</span><span class="t" aria-hidden="true">Ver mi pedido</span><span class="v num" aria-hidden="true">' + totHTML(t, ax) + '</span>' + ico("right", "s");
     if (n !== prev) ui("bar", { el: bar, count: n, prev: prev });
   }
 
@@ -546,7 +548,7 @@
     }).join("");
     var ax = approx(), f = K.flags(), blocked = f.soldout || f.needCut;
     return head + '<ul class="lines">' + lines + '</ul>' +
-      '<div class="sum"><div class="tot"><span>Productos</span><b class="num">' + (ax ? "<small>aprox.</small>" : "") + money(K.subtotal()) + '</b></div>' +
+      '<div class="sum"><div class="tot"><span>Productos</span><b class="num">' + totHTML(K.subtotal(), ax) + '</b></div>' +
       '<div class="muted">' + ico("gps", "s") + '<span>Envío: se calcula con tu ubicación en el siguiente paso.</span></div>' +
       '<div class="muted">' + ico("store", "s") + '<span>Si retirás en el local: sin costo de envío.</span></div></div>' +
       '<button type="button" class="cta" data-act="seguir"' + (blocked ? " disabled" : "") + '>Seguir con mi pedido</button>' +

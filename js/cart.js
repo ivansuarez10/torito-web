@@ -117,7 +117,7 @@
       price: cotizar ? null : p.price,
       total: cotizar ? null : p.price * it.qty,
       quote: cotizar,
-      validate: !!p.validate || p.unit === "pieza",
+      validate: !!p.validate,
       soldout: !!p.soldout,
       needCut: hasCuts(p) && !it.cut,
       big: it.qty > maxNormal(p) + 1e-9,

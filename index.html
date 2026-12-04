@@ -2237,7 +2237,7 @@
     });
   }
   function cartTotal(){return cartLines().reduce(function(s,l){return s+l.total},0)}
-  function hasEst(){return cartLines().some(function(l){return l.p.validate||l.p.unit==="pieza"})}
+  function hasEst(){return cartLines().some(function(l){return l.p.validate})}
   function hasWhats(){return cartLines().some(function(l){return l.p.validate||l.p.unit==="pieza"||l.p.quote||l.big})}
   // Se acabó mientras el cliente lo tenía en el carrito (lo agotó el carnicero en Comandas).
   function soldLines(){return cartLines().filter(function(l){return l.p.soldout})}
@@ -2842,7 +2842,7 @@
     var convenir=isDomi&&!ship.located&&ship.convenir;  // eligió a propósito coordinar sin ubicación
     var canWa=!outZone && !needLoc;
     var itemsHtml=lines.map(function(l){
-      return '<div class="co-line"><span class="nm">'+pesc(nombreVisible(l.p))+(l.cut?' <small>'+pesc(l.cut)+'</small>':'')+' <small>'+unitQty(l.p,l.qty)+((l.p.validate||l.p.unit==="pieza")?' · se pesa':'')+(l.big?' · a confirmar':'')+'</small></span><span class="vl">'+(l.p.quote?"a cotizar":money(l.total))+'</span></div>';
+      return '<div class="co-line"><span class="nm">'+pesc(nombreVisible(l.p))+(l.cut?' <small>'+pesc(l.cut)+'</small>':'')+' <small>'+unitQty(l.p,l.qty)+(l.p.validate?' · se pesa':'')+(l.big?' · a confirmar':'')+'</small></span><span class="vl">'+(l.p.quote?"a cotizar":money(l.total))+'</span></div>';
     }).join("");
     side.innerHTML=
       '<div class="card-sum"><h4>Tu pedido</h4>'+itemsHtml+
@@ -2922,7 +2922,7 @@
     // ---- Mensaje de WhatsApp: SOLO la lista de productos. Datos/envío/totales/ubicación/folio van a Comandas (submit-order), NO al cliente. El total con cuenta de pago se le envía después desde Comandas (espera de pago). ----
     var s="Hola El Torito, me gustaría hacer este pedido. Confírmenme disponibilidad y el total, porfa:\n\n";
     lines.forEach(function(l){
-      var nota=l.p.quote?" (a cotizar)":((l.p.validate||l.p.unit==="pieza")?" (pendiente confirmar peso y disponibilidad)":"");
+      var nota=l.p.quote?" (a cotizar)":(l.p.validate?" (pendiente confirmar peso y disponibilidad)":"");
       s+="• "+unitQty(l.p,l.qty)+" de "+nombreVisible(l.p)+(l.cut?" ("+l.cut+")":"")+nota+"\n";   // nombre para la clienta: SOLO en el texto
     });
     // A domicilio sin ubicación: que adjunte su ubicación de WhatsApp, así la carnicería le pone precio al envío sin llamar.
@@ -3284,9 +3284,9 @@
 <!-- Catálogo, carrito v3, hoja de producto y "Tu pedido" (rediseño del 30 sep 2026).
      defer: no frenan el primer pintado; corren después del script grande de arriba, que
      ya dejó la carga del catálogo en marcha (window.ToritoDatos). -->
-<script src="js/catalogo.js" defer></script>
-<script src="js/cart.js" defer></script>
-<script src="js/tienda.js" defer></script>
+<script src="js/catalogo.js?v=20261204" defer></script>
+<script src="js/cart.js?v=20261204" defer></script>
+<script src="js/tienda.js?v=20261204" defer></script>
 <!-- 08 Motion: sacudida de los cortes (3), contador/aviso con mecha/totales que ruedan (4) y
      tarjetas que entran al hacer scroll (7). Adaptado de React Bits (MIT + Commons Clause).
      Sin este archivo todo funciona igual, solo que sin animación. -->
