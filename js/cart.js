@@ -114,7 +114,8 @@
 
   function lineOf(it) {
     var p = cat.byId[it.id];
-    var cotizar = !!p.quote || p.price == null;
+    // Pieza entera (lengua, pollo, pierna): se muestra el precio por libra, pero el total se confirma al pesarla.
+    var cotizar = !!p.quote || p.price == null || p.unit === "pieza";
     return {
       key: keyOf(it.id, it.cut),
       id: it.id,

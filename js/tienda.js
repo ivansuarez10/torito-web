@@ -52,8 +52,9 @@
   // ---------- Formatos (04 §3.6) ----------
   function isQuote(p) { return !!p.quote || p.price == null; }
   function pzw(p, q) { var w = (p.pz && p.pz.length) ? p.pz : ["pieza", "piezas"]; return q === 1 ? w[0] : (w[1] || w[0]); }
-  function unitWord(p) { return p.unit === "paquete" ? "paquete" : p.unit === "pieza" ? pzw(p, 1) : "libra"; }
-  function aprox(p) { return !!p.validate || p.unit === "pieza"; } // pieza entera = precio aproximado
+  function unitWord(p) { return p.unit === "paquete" ? "paquete" : "libra"; } // la pieza entera muestra su precio por libra
+  // La pieza entera muestra su precio por libra EXACTO (valor = peso × precio); el total se confirma al pesarla.
+  function aprox(p) { return p.unit === "pieza" ? false : !!p.validate; }
   function qtyText(p, q) {
     if (p.unit === "paquete") return q + (q === 1 ? " paquete" : " paquetes");
     if (p.unit === "pieza") return q + " " + pzw(p, q);
@@ -106,7 +107,7 @@
   function chip(p) {
     if (p.soldout) return '<span class="chip out">Agotado</span>';
     if (isQuote(p)) return '<span class="chip">A cotizar</span>';
-    if (aprox(p)) return '<span class="chip">Se confirma el peso</span>';
+    if (aprox(p) || (p.unit === "pieza" && !hasCuts(p))) return '<span class="chip">Se confirma el peso</span>';
     if (hasCuts(p)) return '<span class="chip">' + (p.unit === "pieza" ? "Elegí una opción" : "Elegí el corte") + '</span>';
     if (p.unit === "paquete") return '<span class="chip">Paquete</span>';
     return "";
@@ -451,7 +452,7 @@
       return '<button type="button" data-act="quick" data-q="' + q + '" aria-pressed="' + (q === qty) + '">' + qtyText(p, q) + '</button>'; }).join("") + '</div>' : "";
     var line = isQuote(p) ? ["chat", "El precio cambia según la pieza. Te lo confirmamos por WhatsApp antes de que pagués."]
       : p.unit === "paquete" ? ["pkg", "Se vende por paquete cerrado."]
-      : p.unit === "pieza" ? ["scale", "Se vende entera. El precio es aproximado según el rango de peso: te confirmamos el peso exacto y el total por WhatsApp antes de que pagués."]
+      : p.unit === "pieza" ? ["scale", "Se vende entera y se pesa al prepararla. Te confirmamos el valor por WhatsApp antes de que pagués."]
       : p.validate ? ["scale", "Se pesa al prepararlo. El precio es aproximado: te confirmamos el total por WhatsApp antes de que pagués."]
       : SE_CORTA[p.cat] ? ["scale", "Lo cortamos al peso que pedís. El precio es exacto."]
       : ["scale", "Te pesamos la cantidad que pedís. El precio es exacto."];
@@ -460,7 +461,7 @@
     else if (qty > r.maxNormal) warn = '<p class="note warn">' + ico("alert") + '<span>Más de ' + r.maxNormal + ' ' + unitWord(p) + 's va sujeto a disponibilidad. Te confirmamos por WhatsApp si lo tenemos.</span></p>';
     var total = isQuote(p) ? "" : money(p.price * qty);
     var verb = l ? "Actualizar" : "Agregar";
-    var btn = isQuote(p) ? (l ? "Actualizar" : (p.unit === "pieza" ? "Agregar" : "Agregar al pedido")) : verb + " · " + (aprox(p) ? "aprox. " : "") + '<span class="num">' + total + '</span>';
+    var btn = p.unit === "pieza" ? (l ? "Actualizar" : "Agregar") : isQuote(p) ? (l ? "Actualizar" : "Agregar al pedido") : verb + " · " + (aprox(p) ? "aprox. " : "") + '<span class="num">' + total + '</span>';
     return '<div class="grab"></div><div class="over"><button type="button" class="close" data-act="close" aria-label="Cerrar">' + ico("x") + '</button></div>' + photo(p, true) +
       '<h3 id="sheetTitleP" class="display" tabindex="-1">' + esc(p.name) + '</h3>' +
       '<p class="unitp">' + (isQuote(p) ? "<b>Precio al confirmar</b>" : (aprox(p) ? "aprox. " : "") + '<b class="num">' + money(p.price) + '</b> / ' + unitWord(p)) + '</p>' +
@@ -536,7 +537,8 @@
       var a = C.imgProductoAttrs(p);
       var th = a ? '<img src="' + esc(a.src) + '" alt="" width="56" height="56">' : "";
       var meta = qtyText(p, l.qty) + (l.cut ? " · " + esc(l.cut) : "");
-      var pr = l.quote ? "A cotizar" : money(l.total);
+      var porPeso = p.unit === "pieza" && p.price != null;
+      var pr = porPeso ? money(p.price) + " / libra" : l.quote ? "A cotizar" : money(l.total);
       var ctl;
       if (l.soldout) ctl = '<p class="out">' + esc(nomP(p)) + ' se acabó por hoy. Quitalo para seguir con tu pedido.<button type="button" class="rm" data-act="rm" data-key="' + esc(l.key) + '">Quitar</button></p>';
       else if (l.needCut) ctl = '<p class="out">Falta elegir cómo lo cortamos.<button type="button" class="rm" data-act="fixcut" data-key="' + esc(l.key) + '">Elegir corte</button></p>';
@@ -546,7 +548,7 @@
           '<button type="button" class="rm" data-act="rm" data-key="' + esc(l.key) + '" aria-label="Quitar ' + esc(nomP(p)) + '">Quitar</button></div>';
       return '<li class="line' + (l.soldout ? " soldout-line" : "") + '"><span class="th">' + th + '</span><div><b>' + esc(nomP(p)) + '</b><small>' + meta + '</small>' +
         (l.big ? '<small class="warn">Sujeto a disponibilidad</small>' : "") +
-        '</div><div class="r"><b class="num">' + pr + '</b>' + (l.validate ? '<small>aprox. · se confirma el peso</small>' : "") + '</div>' + ctl + '</li>';
+        '</div><div class="r"><b class="num">' + pr + '</b>' + (porPeso ? '<small>se confirma el valor</small>' : l.validate ? '<small>aprox. · se confirma el peso</small>' : "") + '</div>' + ctl + '</li>';
     }).join("");
     var ax = approx(), f = K.flags(), blocked = f.soldout || f.needCut;
     return head + '<ul class="lines">' + lines + '</ul>' +
