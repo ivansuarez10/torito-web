@@ -15,11 +15,11 @@
 // Si NO hay pin, el envío va en 0 = "a convenir", que es lo que el carnicero ya cobra
 // a mano. Cero nunca es un cobro equivocado: es una decisión pendiente.
 
-export const ORIGEN = { lat: 14.1091381, lng: -87.1916749 }; // Mercado San Pablo, El Manchén
+import { ORIGEN, type Punto, type Ruta } from "../_shared/ruta.ts";
+export { ORIGEN };
 export const BASE = 50;          // mínimo publicado
 export const POR_KM = 9;
-export const FACTOR_CALLE = 1.3; // la calle no va en línea recta
-export const KM_MAX = 25;        // más lejos que esto es fuera de zona
+export const KM_MAX = 25;        // más lejos que esto (POR RUTA) es fuera de zona
 
 /** La marca que la tienda pega JUSTO ANTES del pin del GPS. Importa porque `addr` se
  *  arma así:  <lo que la clienta escribió> · 📍 Ubicación: <link del GPS>
@@ -50,7 +50,7 @@ export function pinDeDireccion(addr: unknown): { lat: number; lng: number } | nu
   return { lat, lng };
 }
 
-/** Distancia en línea recta, en km. Misma fórmula que usa la tienda. */
+/** Distancia en línea recta, en km. SOLO para descartar lo que queda fuera de zona sin gastar una consulta; nunca para cobrar. */
 export function distanciaKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const R = 6371, rad = Math.PI / 180;
   const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
@@ -59,57 +59,37 @@ export function distanciaKm(a: { lat: number; lng: number }, b: { lat: number; l
   return 2 * R * Math.asin(Math.sqrt(x));
 }
 
-export type Envio = { costo: number; motivo: "retiro" | "sin_pin" | "fuera_de_zona" | "calculado"; km: number; source?: "ruta" | "estimado" };
+export type Envio = {
+  costo: number;
+  motivo: "retiro" | "sin_pin" | "fuera_de_zona" | "sin_ruta" | "calculado";
+  km: number;
+  source?: "moto" | "carro";
+};
 
-/** El costo que vale: el que sale de las coordenadas, no el que mandó la pantalla.
- *  El tope de 25 km se mide en línea recta y el costo sobre la distancia por calle,
- *  igual que en la tienda: si se separan, servidor y pantalla dirían cosas distintas. */
-export function costoEnvio(addr: unknown, delivery: boolean): Envio {
+/** La tarifa publicada sobre los km recorridos: mínimo L 50, redondeo a L 5. */
+export const tarifa = (km: number) => Math.max(BASE, Math.round((BASE + POR_KM * km) / 5) * 5);
+
+/** El costo que vale: sale de las coordenadas que marcó la clienta, medido POR RUTA.
+ *  NUNCA en línea recta (decisión de Ivan, 4 dic 2026). Si la ruta no se puede medir,
+ *  el envío queda "a convenir" (0) y el carnicero le pone precio: cero nunca es un cobro
+ *  equivocado, es una decisión pendiente.
+ *
+ *  La línea recta solo se usa para AHORRAR una consulta: si el punto ya queda a más de
+ *  25 km en recta, por ruta queda todavía más lejos (una ruta nunca es más corta que la
+ *  recta), así que es fuera de zona sin preguntarle a nadie. No cobra nada con ella.
+ *  getRuta es inyectable para probar sin red. */
+export async function costoEnvioReal(
+  addr: unknown,
+  delivery: boolean,
+  getRuta: (b: Punto) => Promise<Ruta>,
+): Promise<Envio> {
   if (!delivery) return { costo: 0, motivo: "retiro", km: 0 };
   const pin = pinDeDireccion(addr);
   if (!pin) return { costo: 0, motivo: "sin_pin", km: 0 };
   const recto = distanciaKm(ORIGEN, pin);
   if (recto > KM_MAX) return { costo: 0, motivo: "fuera_de_zona", km: recto };
-  const calle = recto * FACTOR_CALLE;
-  return { costo: Math.max(BASE, Math.round((BASE + POR_KM * calle) / 5) * 5), motivo: "calculado", km: calle };
-}
-
-/** Distancia REAL por carretera (km) según OSRM. Devuelve null si falla o tarda:
- *  quien llama cae al estimado. En Tegucigalpa el factor fijo se queda corto (cerros/quebradas),
- *  por eso se mide la ruta de verdad. */
-export async function rutaKm(
-  a: { lat: number; lng: number },
-  b: { lat: number; lng: number },
-  timeoutMs = 6000,
-): Promise<number | null> {
-  try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), timeoutMs);
-    const url = `https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=false`;
-    const r = await fetch(url, { signal: ctrl.signal });
-    clearTimeout(t);
-    if (!r.ok) return null;
-    const j = await r.json();
-    const m = j?.routes?.[0]?.distance;
-    if (typeof m !== "number" || !isFinite(m) || m <= 0) return null;
-    return m / 1000;
-  } catch {
-    return null;
-  }
-}
-
-/** Igual que costoEnvio pero cobra sobre la distancia REAL por ruta (OSRM). Si la ruta no se
- *  puede medir, cae al estimado (línea recta × factor) y marca source:"estimado". El tope de
- *  zona sigue midiéndose en línea recta (lo decide costoEnvio). getRuta es inyectable para probar. */
-export async function costoEnvioReal(
-  addr: unknown,
-  delivery: boolean,
-  getRuta: (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => Promise<number | null> = rutaKm,
-): Promise<Envio> {
-  const base = costoEnvio(addr, delivery);
-  if (base.motivo !== "calculado") return base;            // retiro / sin_pin / fuera_de_zona: sin cambio
-  const pin = pinDeDireccion(addr)!;                        // 'calculado' garantiza que hay pin válido
-  const rk = await getRuta(ORIGEN, pin);
-  if (rk == null) return { ...base, source: "estimado" };  // OSRM no respondió → estimado ×factor
-  return { costo: Math.max(BASE, Math.round((BASE + POR_KM * rk) / 5) * 5), motivo: "calculado", km: rk, source: "ruta" };
+  const r = await getRuta(pin);
+  if (r.km == null || !r.fuente) return { costo: 0, motivo: "sin_ruta", km: 0 };
+  if (r.km > KM_MAX) return { costo: 0, motivo: "fuera_de_zona", km: r.km };
+  return { costo: tarifa(r.km), motivo: "calculado", km: r.km, source: r.fuente };
 }

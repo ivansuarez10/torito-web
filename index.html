@@ -567,7 +567,7 @@
   .seg{display:flex;gap:8px;margin-top:6px} .seg label{flex:1;cursor:pointer;position:relative} .seg input{position:absolute;opacity:0;pointer-events:none}
   .seg .opt{display:block;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:11px;padding:12px;font-weight:700;font-size:14px;transition:.15s} .seg input:checked + .opt{background:var(--red);border-color:var(--red);color:#fff}
   .shipbox{display:flex;justify-content:space-between;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:11px;padding:12px 14px;margin-top:10px;font-size:13.5px}
-  .shipbox b{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;font-size:16px;color:var(--gold)} .shipbox.err{border-color:var(--red);color:#ff9a9a}
+  .shipbox>b{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;font-size:16px;color:var(--gold);white-space:nowrap;margin-left:12px} .shipbox span b{color:var(--cream);font-weight:700} .shipbox.err{border-color:var(--red);color:#ff9a9a}
   .geobtn{width:100%;margin-top:8px;background:var(--card2);color:var(--cream);border:1px solid var(--line);border-radius:11px;padding:11px;font-weight:700;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
   .altlink{display:block;margin:10px auto 2px;background:none;border:none;color:var(--muted);font-family:inherit;font-size:13px;cursor:pointer;transition:color .15s} .altlink u{color:var(--cream)} .altlink:hover{color:var(--cream)}
   /* Mapa de confirmación bloqueado (la clienta ve dónde cayó su GPS; no se arrastra) */
@@ -2561,16 +2561,19 @@
     if(auto && v==="domicilio" && !ship.located && !ship.convenir){ geolocate(); }
   }
   function haversine(a,b){var R=6371,dLat=(b.lat-a.lat)*Math.PI/180,dLng=(b.lng-a.lng)*Math.PI/180,la1=a.lat*Math.PI/180,la2=b.lat*Math.PI/180;var x=Math.sin(dLat/2)**2+Math.cos(la1)*Math.cos(la2)*Math.sin(dLng/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
-  // Distancia real por RUTA (OSRM, gratis). Devuelve null si falla o tarda → se usa el
-  // estimado (línea recta × factor). En Tegucigalpa la ruta real es bastante más larga.
+  // Distancia por RUTA EN MOTO (Google, vía la función `mapas`; respaldo en carro OSRM del
+  // lado del servidor). Regla de Ivan (4 dic 2026): el envío NUNCA se cobra en línea recta.
+  // Devuelve {km, fuente} o {km:null} si no se pudo medir → el envío queda "a convenir".
   function routeKm(pin){
     try{
-      var ctrl=new AbortController(), tm=setTimeout(function(){ctrl.abort();},6000);
-      var u="https://router.project-osrm.org/route/v1/driving/"+ORIGIN.lng+","+ORIGIN.lat+";"+pin.lng+","+pin.lat+"?overview=false";
-      return fetch(u,{signal:ctrl.signal}).then(function(r){clearTimeout(tm);return r.ok?r.json():null;})
-        .then(function(j){var m=j&&j.routes&&j.routes[0]&&j.routes[0].distance;return (typeof m==="number"&&isFinite(m)&&m>0)?m/1000:null;})
-        .catch(function(){return null;});
-    }catch(e){ return Promise.resolve(null); }
+      var ctrl=new AbortController(), tm=setTimeout(function(){ctrl.abort();},12000);
+      return fetch(SUPA_URL+"/functions/v1/mapas",{method:"POST",signal:ctrl.signal,
+        headers:{"Content-Type":"application/json","apikey":SUPA_KEY,"Authorization":"Bearer "+SUPA_KEY},
+        body:JSON.stringify({accion:"ruta",lat:pin.lat,lng:pin.lng})})
+        .then(function(r){clearTimeout(tm);return r.ok?r.json():null;})
+        .then(function(j){return (j&&typeof j.km==="number"&&isFinite(j.km)&&j.km>0)?{km:j.km,fuente:j.fuente,lugar:(typeof j.lugar==="string"&&j.lugar)?j.lugar.slice(0,60):""}:{km:null};})
+        .catch(function(){return {km:null};});
+    }catch(e){ return Promise.resolve({km:null}); }
   }
   // Mapa de confirmación (calles, BLOQUEADO): la clienta solo VE dónde cayó su GPS, no lo
   // arrastra — así nadie mueve el pin a una dirección falsa para pagar menos. Se crea perezoso
@@ -2647,22 +2650,57 @@
     var r=document.getElementById("geoRetry"); if(r) r.onclick=geolocate;
     renderSide();
   }
+  // Ubicación en DOS tiempos (dic 2026, «que sea más rápido»):
+  //   1) Rápida: la última posición que el teléfono ya tiene (hasta 5 min de vieja, sin
+  //      encender el GPS fino). Suele llegar en menos de 1 s. Solo se acepta si es precisa
+  //      (≤150 m): una posición de antena (1 km) cobraría mal y mandaría al repartidor lejos.
+  //   2) Fina: el GPS de verdad, hasta 9 s. Si mejora la rápida en más de 40 m, se corrige
+  //      UNA sola vez (cada corrección es otra consulta de ruta).
+  // Sigue siendo SOLO el GPS del teléfono: la regla anti-fraude no cambia.
   function geolocate(){
     var box=document.getElementById("shipBox");
     if(!navigator.geolocation){ geoFallo(box, "nosoporte"); return; }
-    if(box){box.className="shipbox";box.innerHTML='<span>Obteniendo tu ubicación…</span><b>…</b>';}
-    // Reloj propio: el timeout del navegador recién corre DESPUÉS de resolverse el permiso, y dentro
-    // de algunas apps ninguna de las dos respuestas llega nunca → se quedaba en "Obteniendo…" para siempre.
-    var listo=false;
-    var reloj=setTimeout(function(){ if(listo) return; listo=true; geoFallo(box, "sinrespuesta"); }, 12000);
+    if(box){box.className="shipbox";box.innerHTML='<span>Ubicándote…</span><b>…</b>';}
+    var listo=false, puesto=null, mejor=null, wid=null, fin=null, negado=false;
+    var gid=(ship._gid=(ship._gid||0)+1); // un toque nuevo cancela el anterior
+    function vivo(){ return gid===ship._gid; }
+    function poner(pos){
+      puesto={lat:pos.coords.latitude,lng:pos.coords.longitude,acc:pos.coords.accuracy||999};
+      ship.pin={lat:puesto.lat,lng:puesto.lng}; ship.acc=puesto.acc; ship.located=true; ship.heredado=false; updateShip();
+    }
+    function cerrar(){
+      if(wid!=null){ try{navigator.geolocation.clearWatch(wid);}catch(e){} wid=null; }
+      clearTimeout(fin);
+      if(!vivo()) return;
+      if(!puesto){
+        if(mejor){ poner(mejor); return; }        // nada preciso: se usa lo mejor que hubo
+        geoFallo(box, negado?"negado":"sinrespuesta"); return;
+      }
+      // Corrección única si la fina cayó a más de 40 m de lo que se mostró.
+      if(mejor && mejor.coords.accuracy < puesto.acc && haversine(puesto,{lat:mejor.coords.latitude,lng:mejor.coords.longitude})*1000 > 40){ poner(mejor); }
+    }
+    // Reloj propio: dentro de algunas apps ninguna respuesta llega nunca.
+    var reloj=setTimeout(function(){ if(listo||!vivo()) return; listo=true; if(!puesto&&!mejor){ cerrar(); } }, 12000);
+    // 1) Rápida
     navigator.geolocation.getCurrentPosition(function(pos){
-      // Si llega tarde (después del reloj), igual sirve: se usa en vez de dejar el aviso.
-      listo=true; clearTimeout(reloj);
-      ship.pin={lat:pos.coords.latitude,lng:pos.coords.longitude}; ship.located=true; ship.heredado=false; updateShip();
-    },function(err){
-      if(listo) return; listo=true; clearTimeout(reloj);
-      geoFallo(box, (err&&err.code===1) ? "negado" : "sinrespuesta");
-    },{enableHighAccuracy:true,timeout:10000});
+      if(!vivo()||puesto) return;
+      if((pos.coords.accuracy||999)<=150){ listo=true; clearTimeout(reloj); poner(pos); }
+      else if(!mejor || pos.coords.accuracy<mejor.coords.accuracy) mejor=pos;
+    },function(err){ if(err&&err.code===1){ negado=true; listo=true; clearTimeout(reloj); cerrar(); } },
+    {enableHighAccuracy:false,maximumAge:300000,timeout:4000});
+    // 2) Fina
+    try{
+      wid=navigator.geolocation.watchPosition(function(pos){
+        if(!vivo()) return;
+        if(!mejor || pos.coords.accuracy<mejor.coords.accuracy) mejor=pos;
+        if(!puesto && pos.coords.accuracy<=150){ listo=true; clearTimeout(reloj); poner(pos); }
+        if(pos.coords.accuracy<=30) cerrar(); // ya es todo lo precisa que va a ser
+      },function(err){
+        if(err&&err.code===1){ negado=true; }
+        if(!puesto){ listo=true; clearTimeout(reloj); cerrar(); }
+      },{enableHighAccuracy:true,maximumAge:0,timeout:9000});
+    }catch(e){}
+    fin=setTimeout(cerrar, 9000);
   }
   function updateShip(){
     if(!ship.pin){
@@ -2678,21 +2716,35 @@
     var chip=document.getElementById("coMapChip");
     var km=haversine(ORIGIN,ship.pin); ship.km=km;
     var box=document.getElementById("shipBox");
+    // La recta solo DESCARTA (si ya pasa de 25 km, por ruta es más): nunca cobra.
     if(km>25){ ship.ok=false;ship.cost=0; if(chip)chip.textContent="Fuera de zona"; if(box){box.className="shipbox err";box.innerHTML='<span>Fuera de zona · por ahora solo entregamos en Tegucigalpa</span><b>—</b>';} }
     else{
-      // Estimado inmediato (línea recta × factor) para no dejar la caja vacía…
-      var kmC=km*SHIP_STREET, est=Math.max(SHIP_BASE, Math.round((SHIP_BASE+SHIP_PER_KM*kmC)/5)*5);
-      ship.ok=true; ship.cost=est; ship.source='estimado';
-      if(chip)chip.textContent="Te llevamos aquí · "+money(est);
-      if(box){box.className="shipbox";box.innerHTML='<span>Calculando envío por ruta…</span><b>'+money(est)+'</b>';}
-      // …y en paralelo la RUTA real (OSRM): si responde, se cobra sobre esa distancia.
+      // Mientras se mide la ruta en moto no se muestra ningún precio inventado.
+      ship.ok=true; ship.cost=0; ship.source='midiendo';
+      if(chip)chip.textContent="Te llevamos aquí";
+      if(box){box.className="shipbox";box.innerHTML='<span>Calculando el envío por la ruta en moto…</span><b>…</b>';}
       var _pin=ship.pin, _rq=(ship._rq=(ship._rq||0)+1);
-      routeKm(_pin).then(function(rk){
+      routeKm(_pin).then(function(r){
         if(_rq!==ship._rq || ship.pin!==_pin) return; // el pin cambió: descartar respuesta vieja
-        var b2=document.getElementById("shipBox");
-        if(rk!=null){ ship.cost=Math.max(SHIP_BASE, Math.round((SHIP_BASE+SHIP_PER_KM*rk)/5)*5); ship.source='ruta'; }
-        var c2=document.getElementById("coMapChip"); if(c2)c2.textContent="Te llevamos aquí · "+money(ship.cost);
-        if(b2){b2.className="shipbox";b2.innerHTML='<span>✓ Te ubicamos · envío a domicilio</span><b>'+money(ship.cost)+'</b>';}
+        var b2=document.getElementById("shipBox"), c2=document.getElementById("coMapChip");
+        if(r.km==null){
+          // Sin ruta medible: a convenir (0). El carnicero le pone precio y lo confirma por WhatsApp.
+          ship.ok=true; ship.cost=0; ship.source='convenir';
+          if(c2)c2.textContent="Te llevamos aquí";
+          if(b2){b2.className="shipbox";b2.innerHTML='<span>Envío a convenir · te lo confirmamos por WhatsApp</span><b>—</b>';}
+        }else if(r.km>25){
+          ship.ok=false; ship.cost=0; ship.km=r.km;
+          if(c2)c2.textContent="Fuera de zona";
+          if(b2){b2.className="shipbox err";b2.innerHTML='<span>Fuera de zona · por ahora solo entregamos en Tegucigalpa</span><b>—</b>';}
+        }else{
+          ship.ok=true; ship.km=r.km; ship.source=r.fuente||'moto'; ship.lugar=r.lugar||"";
+          ship.cost=Math.max(SHIP_BASE, Math.round((SHIP_BASE+SHIP_PER_KM*r.km)/5)*5);
+          if(c2)c2.textContent="Te llevamos aquí · "+money(ship.cost);
+          // La colonia ayuda a confirmar de un vistazo que el GPS cayó en la casa correcta.
+          var dondeTxt=r.lugar?(' en <b>'+pesc(r.lugar)+'</b>'):'';
+          var cab=ship.heredado?('✓ Tu ubicación de la vez pasada'+(r.lugar?(' · <b>'+pesc(r.lugar)+'</b>'):'')):('✓ Te ubicamos'+dondeTxt);
+          if(b2){b2.className="shipbox";b2.innerHTML='<span>'+cab+' · '+r.km.toFixed(1)+' km en moto'+'</span><b>'+money(ship.cost)+'</b>';}
+        }
         renderSide();
       });
     }
@@ -2707,7 +2759,7 @@
     var km=haversine(ORIGIN,mapPin), rd=document.getElementById("mapRead"), cf=document.getElementById("mapConfirm");
     if(!rd)return;
     if(km>25){ rd.className="mapreadout err"; rd.innerHTML='<span>Fuera de zona · por ahora solo Tegucigalpa</span><b>—</b>'; if(cf)cf.disabled=true; }
-    else{ var kmC=km*SHIP_STREET, cost=Math.max(SHIP_BASE,Math.round((SHIP_BASE+SHIP_PER_KM*kmC)/5)*5); rd.className="mapreadout"; rd.innerHTML='<span>~'+kmC.toFixed(1)+' km por calle</span><b>'+money(cost)+'</b>'; if(cf)cf.disabled=false; }
+    else{ rd.className="mapreadout"; rd.innerHTML='<span>Confirmá y calculamos el envío por la ruta en moto</span><b>…</b>'; if(cf)cf.disabled=false; } // nunca precio en línea recta
   }
   function openMapPicker(){
     var ov=document.getElementById("mapov"); if(!ov)return;
@@ -2849,7 +2901,7 @@
     side.innerHTML=
       '<div class="card-sum"><h4>Tu pedido</h4>'+itemsHtml+
         '<div class="sumline" style="margin-top:10px"><span class="lbl">Productos'+(hasEst()?" (estimado)":"")+'</span><span class="val">'+money(prod)+'</span></div>'+
-        (isDomi?'<div class="sumline"><span class="lbl">Envío</span><span class="val">'+(ship.located&&ship.ok?money(ship.cost):(convenir?"a convenir":"—"))+'</span></div>':'')+
+        (isDomi?'<div class="sumline"><span class="lbl">Envío</span><span class="val">'+(ship.located&&ship.ok?(ship.source==='midiendo'?"calculando…":(ship.source==='convenir'?"a convenir":money(ship.cost))):(convenir?"a convenir":"—"))+'</span></div>':'')+
         '<div class="sumline total"><span class="lbl">Total'+(hasEst()||convenir?" estimado":"")+'</span><span class="val slab">'+money(total)+(convenir?' + envío':'')+'</span></div>'+
       '</div>'+
       (needLoc?'<div class="estnote locwarn" style="margin:12px 0 0">Para calcular tu envío <b>necesitamos tu ubicación</b>. Tocá <b>Usar mi ubicación actual</b> arriba. <button type="button" id="btnConvenir" class="lnk-loc">No puedo compartir mi ubicación</button></div>':'')+

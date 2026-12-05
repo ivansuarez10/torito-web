@@ -28,6 +28,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 // El porqué del diseño está en la cabecera de precios.ts.
 import { precioDeLinea, preciosDeConfianza } from "./precios.ts";
 import { costoEnvioReal } from "./envio.ts";
+import { medirRuta } from "../_shared/ruta.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -175,7 +176,8 @@ Deno.serve(async (req) => {
   // El envío que vale es el que sale de las coordenadas marcadas, no el que mandó la
   // pantalla. Se calcula antes de armar la fila para poder dejar constancia si no
   // coinciden.
-  const envio = await costoEnvioReal(payload?.addr, !!payload?.delivery);
+  // Se mide por RUTA en moto (Google), con respaldo en carro (OSRM); nunca línea recta.
+  const envio = await costoEnvioReal(payload?.addr, !!payload?.delivery, (b) => medirRuta(supa, b));
   const envioPantalla = Number(payload?.shipping) || 0;
   const envioDifiere = !!payload?.delivery && envioPantalla !== envio.costo;
 
@@ -221,11 +223,13 @@ Deno.serve(async (req) => {
         h.push({ at: now, ev: "Envío a convenir: el pedido no trae ubicación marcada en el mapa." });
       } else if (envio.motivo === "fuera_de_zona") {
         h.push({ at: now, ev: `Envío a convenir: la ubicación está a ~${envio.km.toFixed(1)} km, fuera de la zona de reparto.` });
+      } else if (envio.motivo === "sin_ruta") {
+        h.push({ at: now, ev: "Envío a convenir: no se pudo medir la ruta (Google y el respaldo no respondieron). Ponele precio a mano." });
       } else if (envioDifiere) {
         h.push({ at: now, ev: `Ojo: la pantalla mandó L ${envioPantalla} de envío y por distancia (~${envio.km.toFixed(1)} km) corresponden L ${envio.costo}. Se usó el calculado.` });
       }
-      if (envio.source === "estimado") {
-        h.push({ at: now, ev: "Envío estimado (no se pudo medir la ruta exacta); si hace falta, ajústalo a mano." });
+      if (envio.source === "carro") {
+        h.push({ at: now, ev: `Envío medido con la ruta en carro (~${envio.km.toFixed(1)} km) porque la de moto no respondió; revisalo si hace falta.` });
       }
       return h;
     })(),
